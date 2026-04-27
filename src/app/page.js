@@ -11,8 +11,6 @@ import {
   Maximize,
   ScanBarcode,
   Terminal,
-  FileImage,
-  Layers,
   Image as ImageIcon
 } from 'lucide-react';
 
@@ -61,10 +59,9 @@ export default function Home() {
     tiffCompress: 1 // 1: No Compression, 4: G4, 5: LZW, 7: JPEG
   });
 
-  // State Barcode Recognition (Khusus)
+  // State Barcode Recognition
   const [barcodeFile, setBarcodeFile] = useState("d:\\1.jpg");
 
-  // Inisialisasi di sisi klien
   useEffect(() => {
     setHasMounted(true);
     return () => {
@@ -123,20 +120,17 @@ export default function Home() {
   const handleCmdMessage = (data) => {
     switch (data.id) {
       case 130: setSdkVersion(data.version || "Error"); break;
-      case 107: setDeviceId(data.did || "Tidak Ada"); break;
+      case 8: // Respons dari id: 7 (GetDeviceID)
+      case 107: // Respons dari id: 106 (QueryDeviceID)
+        setDeviceId(data.did || "Tidak Ada"); 
+        break;
       case 6: setScannerModel(data.model || "Tidak Diketahui"); break;
-      case 14: // Grab Image Response
-        addLog(data.error === 0 ? "Pemotretan Berhasil, memproses gambar..." : `Gagal memotret: Error ${data.error}`);
-        break;
-      case 301: // Image saved notification
-        addLog(`Gambar tersimpan: ${data.file1}`);
-        break;
-      case 326: // BCR Result
-        addLog(`Barcode Terdeteksi: [${data.text}]`);
-        break;
-      case 2:
-        addLog(data.error === 0 ? "Inisialisasi Plugin Berhasil" : `Gagal Inisialisasi: Error ${data.error}`);
-        break;
+      case 10: addLog("Kamera berhasil diaktifkan."); break;
+      case 12: addLog("Kamera dimatikan."); break;
+      case 14: addLog(data.error === 0 ? "Pemotretan Berhasil." : `Gagal memotret: Error ${data.error}`); break;
+      case 301: addLog(`Gambar tersimpan: ${data.file1}`); break;
+      case 326: addLog(`Barcode Terdeteksi: [${data.text}]`); break;
+      case 2: addLog(data.error === 0 ? "Inisialisasi Plugin Berhasil" : `Gagal Inisialisasi: Error ${data.error}`); break;
       default:
         if (data.error !== undefined && data.error !== 0) {
           addLog(`Kesalahan Server: ${data.error}`);
@@ -154,12 +148,14 @@ export default function Home() {
   };
 
   const initializePlugin = () => sendCmd({ id: 1, license });
-  const getDeviceModel = () => sendCmd({ id: 5 });
-  const getDeviceID = () => sendCmd({ id: 7 });
-  const openCamera = (index) => sendCmd({ id: 9, index });
-  const closeCamera = (index) => sendCmd({ id: 11, index });
+  const openCamera = () => sendCmd({ id: 9, index: camFunc.devType });
+  const closeCamera = () => sendCmd({ id: 11, index: camFunc.devType });
 
-  // --- Camera Function Logic (ID: 13 & ID: 68) ---
+  const setA4 = (on) => {
+    setIsA4(on);
+    sendCmd({ id: 110, on: on ? 1 : 0 });
+  };
+
   const obtainImageFile = () => {
     sendCmd({
       id: 13,
@@ -190,14 +186,10 @@ export default function Home() {
     });
   };
 
-  // --- Barcode Recognition Logic (ID: 102 & 104) ---
   const startBarcodeRecog = () => {
     sendCmd({
-      id: 102,
-      freq: 8,
-      left: 0.0, top: 0.0, right: 1.0, bottom: 1.0,
-      flag: 2,
-      content: barcodeFile
+      id: 102, freq: 8, left: 0.0, top: 0.0, right: 1.0, bottom: 1.0,
+      flag: 2, content: barcodeFile
     });
     addLog("Memulai deteksi barcode...");
   };
@@ -220,7 +212,7 @@ export default function Home() {
               <h1 className="text-2xl font-bold text-zinc-800 flex items-center gap-2 dark:text-zinc-100">
                 <Camera className="text-blue-600" /> Dashboard CZUR Pro
               </h1>
-              <p className="text-zinc-500 text-sm">Integrasi Next.js untuk SDK Pemindai</p>
+              <p className="text-zinc-500 text-sm">Integrasi Perangkat Pemindai</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <ConnectionBtn label="CMD" active={connections.cmd} onClick={() => connectSvc('cmd', 25014)} />
@@ -233,20 +225,21 @@ export default function Home() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           
-          {/* Kolom Kiri: Pratinjau Kamera */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Main Canvas */}
             <div className="bg-black rounded-2xl overflow-hidden shadow-xl aspect-video relative">
               <canvas ref={mainCanvas} width={640} height={480} className="w-full h-full object-contain" />
               <div className="absolute top-4 left-4 bg-black/50 backdrop-blur-md px-3 py-1 rounded-full text-white text-xs flex items-center gap-2">
                 <div className={`w-2 h-2 rounded-full ${connections.main ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
-                Live: Kamera Utama
+                Live Feed Utama
               </div>
             </div>
 
+            {/* Sub Canvases */}
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-zinc-800 rounded-xl overflow-hidden aspect-video relative border border-zinc-700">
                 <canvas ref={sideCanvas} width={640} height={360} className="w-full h-full object-contain opacity-90" />
-                <div className="absolute bottom-2 left-2 text-[10px] text-white/70 bg-black/50 px-2 py-1 rounded">Kamera Samping</div>
+                <div className="absolute bottom-2 left-2 text-[10px] text-white/70 bg-black/50 px-2 py-1 rounded">Samping</div>
               </div>
               <div className="bg-zinc-800 rounded-xl overflow-hidden aspect-video relative border border-zinc-700">
                 <canvas ref={irCanvas} width={640} height={360} className="w-full h-full object-contain opacity-90" />
@@ -258,20 +251,18 @@ export default function Home() {
             <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden h-48 flex flex-col dark:bg-zinc-900 dark:border-zinc-800">
               <div className="bg-zinc-50 px-4 py-2 border-b border-zinc-200 flex items-center justify-between dark:bg-zinc-800 dark:border-zinc-700">
                 <span className="text-xs font-semibold text-zinc-600 flex items-center gap-2 uppercase tracking-wider dark:text-zinc-300">
-                  <Terminal size={14}/> Log Aktivitas
+                  <Terminal size={14}/> Log Terminal
                 </span>
-                <button onClick={() => setLogs([])} className="text-[10px] text-zinc-400 hover:text-zinc-600 font-bold uppercase">Clear</button>
+                <button onClick={() => setLogs([])} className="text-[10px] text-zinc-400 hover:text-zinc-600 font-bold uppercase tracking-tight">Clear</button>
               </div>
-              <div className="p-4 overflow-y-auto font-mono text-sm space-y-1 flex-grow scrollbar-thin scrollbar-thumb-zinc-300">
-                {logs.length === 0 ? <p className="text-zinc-300 italic">Sistem siap...</p> : 
-                  logs.map((log, i) => <div key={i} className={`${i === 0 ? 'text-blue-500' : 'text-zinc-500'}`}>{log}</div>)}
+              <div className="p-4 overflow-y-auto font-mono text-xs space-y-1 flex-grow">
+                {logs.length === 0 ? <p className="text-zinc-300 italic">Menunggu perintah...</p> : 
+                  logs.map((log, i) => <div key={i} className={`${i === 0 ? 'text-blue-500 font-bold' : 'text-zinc-500'}`}>{log}</div>)}
               </div>
             </div>
           </div>
 
-          {/* Kolom Kanan: Panel Kontrol */}
           <div className="space-y-6">
-            
             {/* SDK & License */}
             <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4 dark:bg-zinc-900 dark:border-zinc-800">
               <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
@@ -279,34 +270,54 @@ export default function Home() {
               </h3>
               <input 
                 type="text" value={license} onChange={(e) => setLicense(e.target.value)}
-                placeholder="Masukkan Lisensi..." 
+                placeholder="Kode Lisensi..." 
                 className="w-full px-4 py-2 bg-zinc-50 border border-zinc-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm dark:bg-zinc-800 dark:border-zinc-700"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={initializePlugin} className="bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-xs font-bold transition-all">INITIALIZE</button>
-                <button onClick={() => sendCmd({id: 3})} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-600 py-2 rounded-xl text-xs font-bold transition-all dark:bg-zinc-800 dark:text-zinc-300">DELETE</button>
-              </div>
+              <button onClick={initializePlugin} className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-xs font-bold transition-all shadow-md active:scale-95">INITIALIZE PLUGIN</button>
               <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
                 <DataRow label="SDK Ver" value={sdkVersion} onQuery={() => sendCmd({id: 129})} />
-                <DataRow label="Scanner ID" value={deviceId} onQuery={getDeviceID} />
+                <DataRow label="Scanner ID" value={deviceId} onQuery={() => sendCmd({id: 7})} />
               </div>
             </div>
 
-            {/* Camera Function (SESUAI SCREENSHOT) */}
+            {/* Pengaturan Kamera (Enable/Disable/A4) */}
+            <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4 dark:bg-zinc-900 dark:border-zinc-800">
+              <h3 className="text-sm font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+                <Settings size={16}/> Pengaturan Kamera
+              </h3>
+              <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-xl dark:bg-zinc-800 border border-zinc-100 dark:border-zinc-700">
+                <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">A4 SIZE MODE</span>
+                <button 
+                  onClick={() => setA4(!isA4)}
+                  className={`w-10 h-5 rounded-full transition-all relative ${isA4 ? 'bg-blue-500' : 'bg-zinc-300'}`}
+                >
+                  <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm ${isA4 ? 'left-5' : 'left-0.5'}`} />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={openCamera} className="bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all flex items-center justify-center gap-2 active:scale-95 dark:bg-green-950 dark:border-green-900 dark:text-green-400">
+                  <Play size={14}/> Enable Camera
+                </button>
+                <button onClick={closeCamera} className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all flex items-center justify-center gap-2 active:scale-95 dark:bg-red-950 dark:border-red-900 dark:text-red-400">
+                  <Square size={14}/> Disable Camera
+                </button>
+              </div>
+            </div>
+
+            {/* Camera Function (Detailed Capture) */}
             <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4 dark:bg-zinc-900 dark:border-zinc-800">
               <h3 className="text-xs font-bold text-red-500 uppercase tracking-widest flex items-center gap-2">
                 <ImageIcon size={16}/> Camera Function
               </h3>
               
               <div className="space-y-3">
-                {/* Camera Type & File Path */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-400 uppercase">Camera Type</label>
                     <select 
                       value={camFunc.devType}
                       onChange={(e) => setCamFunc({...camFunc, devType: parseInt(e.target.value)})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700"
+                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-[11px] dark:bg-zinc-800 dark:border-zinc-700"
                     >
                       <option value={0}>Main</option>
                       <option value={1}>Side</option>
@@ -314,23 +325,22 @@ export default function Home() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase">Image Format Path</label>
+                    <label className="text-[10px] font-bold text-zinc-400 uppercase">Save Path</label>
                     <input 
                       type="text" value={camFunc.filePath}
                       onChange={(e) => setCamFunc({...camFunc, filePath: e.target.value})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700 font-mono"
+                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-[10px] dark:bg-zinc-800 dark:border-zinc-700 font-mono"
                     />
                   </div>
                 </div>
 
-                {/* DPI & Color Mode */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-zinc-400 uppercase">DPI</label>
                     <input 
                       type="number" value={camFunc.dpi}
                       onChange={(e) => setCamFunc({...camFunc, dpi: e.target.value})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700"
+                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-[11px] dark:bg-zinc-800 dark:border-zinc-700"
                     />
                   </div>
                   <div className="space-y-1">
@@ -338,56 +348,29 @@ export default function Home() {
                     <select 
                       value={camFunc.colorMode}
                       onChange={(e) => setCamFunc({...camFunc, colorMode: parseInt(e.target.value)})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700"
+                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-[11px] dark:bg-zinc-800 dark:border-zinc-700"
                     >
                       <option value={0}>Color</option>
-                      <option value={1}>Color Optimization</option>
-                      <option value={2}>Grey Scale</option>
-                      <option value={3}>Black & White</option>
+                      <option value={1}>Optimize</option>
+                      <option value={2}>Grey</option>
+                      <option value={3}>B&W</option>
                     </select>
                   </div>
                 </div>
 
-                {/* Opsi Checkbox (Grid) */}
                 <div className="grid grid-cols-2 gap-2">
-                  <Checkbox label="Keep Corners" checked={camFunc.keepRound} onChange={(v) => setCamFunc({...camFunc, keepRound: v})} />
-                  <Checkbox label="Auto Adjust" checked={camFunc.autoAdjust} onChange={(v) => setCamFunc({...camFunc, autoAdjust: v})} />
-                  <Checkbox label="Read Barcode" checked={camFunc.readBarcode} onChange={(v) => setCamFunc({...camFunc, readBarcode: v})} />
-                  <Checkbox label="Detect Blank" checked={camFunc.detectBlank} onChange={(v) => setCamFunc({...camFunc, detectBlank: v})} />
+                  <Checkbox label="Keep Corners" checked={camFunc.keepRound} onChange={(val) => setCamFunc({...camFunc, keepRound: val})} />
+                  <Checkbox label="Auto Adjust" checked={camFunc.autoAdjust} onChange={(val) => setCamFunc({...camFunc, autoAdjust: val})} />
+                  <Checkbox label="Read Barcode" checked={camFunc.readBarcode} onChange={(val) => setCamFunc({...camFunc, readBarcode: val})} />
+                  <Checkbox label="Detect Blank" checked={camFunc.detectBlank} onChange={(val) => setCamFunc({...camFunc, detectBlank: val})} />
                 </div>
 
-                {/* JPG Quality & TIFF */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase">JPG Quality (0-100)</label>
-                    <input 
-                      type="number" value={camFunc.jpgQuality}
-                      onChange={(e) => setCamFunc({...camFunc, jpgQuality: e.target.value})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase">TIFF Compression</label>
-                    <select 
-                      value={camFunc.tiffCompress}
-                      onChange={(e) => setCamFunc({...camFunc, tiffCompress: parseInt(e.target.value)})}
-                      className="w-full p-2 bg-zinc-50 border border-zinc-200 rounded-lg text-xs dark:bg-zinc-800 dark:border-zinc-700"
-                    >
-                      <option value={1}>No Compression</option>
-                      <option value={4}>G4</option>
-                      <option value={5}>LZW</option>
-                      <option value={7}>JPEG</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Buttons */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
-                  <button onClick={obtainImageFile} className="bg-zinc-800 hover:bg-black text-white py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all shadow-md">
+                  <button onClick={obtainImageFile} className="bg-zinc-800 hover:bg-black text-white py-2.5 rounded-xl text-[10px] font-black uppercase transition-all shadow-md active:scale-95">
                     Obtain Image File
                   </button>
-                  <button onClick={obtainBase64Data} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700">
-                    Obtain BASE64 Data
+                  <button onClick={obtainBase64Data} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 py-2.5 rounded-xl text-[10px] font-black uppercase transition-all border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700 active:scale-95">
+                    Obtain BASE64
                   </button>
                 </div>
               </div>
@@ -404,15 +387,15 @@ export default function Home() {
                   <input 
                     type="text" value={barcodeFile}
                     onChange={(e) => setBarcodeFile(e.target.value)}
-                    className="w-full p-2 text-xs bg-zinc-50 border border-zinc-200 rounded-lg outline-none dark:bg-zinc-800 dark:border-zinc-700 font-mono"
+                    className="w-full p-2 text-[10px] bg-zinc-50 border border-zinc-200 rounded-lg outline-none dark:bg-zinc-800 dark:border-zinc-700 font-mono"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={startBarcodeRecog} className="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all">
-                    START RECOGNITION
+                  <button onClick={startBarcodeRecog} className="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all active:scale-95 shadow-sm">
+                    START BCR
                   </button>
-                  <button onClick={stopBarcodeRecog} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-600 py-2.5 rounded-xl text-[10px] font-bold uppercase transition-all dark:bg-zinc-800 dark:text-zinc-300">
-                    STOP
+                  <button onClick={stopBarcodeRecog} className="bg-zinc-100 hover:bg-zinc-200 text-zinc-600 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all dark:bg-zinc-800 dark:text-zinc-300 active:scale-95">
+                    STOP BCR
                   </button>
                 </div>
               </div>
@@ -425,7 +408,7 @@ export default function Home() {
   );
 }
 
-// --- Komponen Penunjang UI ---
+// --- Komponen UI Reusable ---
 
 function ConnectionBtn({ label, active, onClick }) {
   return (
@@ -433,7 +416,7 @@ function ConnectionBtn({ label, active, onClick }) {
       onClick={onClick}
       className={`px-3 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-2 transition-all border ${
         active 
-          ? 'bg-green-50 border-green-200 text-green-700 dark:bg-green-950 dark:border-green-900 dark:text-green-400 shadow-sm shadow-green-200/50' 
+          ? 'bg-green-50 border-green-200 text-green-700 dark:bg-green-950 dark:border-green-900 dark:text-green-400 shadow-sm' 
           : 'bg-white border-zinc-200 text-zinc-400 hover:border-blue-300 hover:text-blue-500 dark:bg-zinc-900 dark:border-zinc-800'
       }`}
     >
@@ -448,9 +431,9 @@ function Checkbox({ label, checked, onChange }) {
     <label className="flex items-center gap-2 cursor-pointer group">
       <input 
         type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
-        className="w-3.5 h-3.5 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:bg-zinc-800 dark:border-zinc-700"
+        className="w-3 h-3 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:bg-zinc-800 dark:border-zinc-700 transition-colors"
       />
-      <span className="text-[10px] font-medium text-zinc-500 group-hover:text-zinc-800 dark:group-hover:text-zinc-200 transition-colors uppercase tracking-tighter">
+      <span className="text-[9px] font-bold text-zinc-500 group-hover:text-zinc-800 dark:group-hover:text-zinc-300 transition-colors uppercase tracking-tight">
         {label}
       </span>
     </label>
@@ -466,9 +449,9 @@ function DataRow({ label, value, onQuery }) {
       >
         <Activity size={12} />
       </button>
-      <div className="flex-grow flex justify-between items-center text-[11px]">
-        <span className="text-zinc-400 font-medium">{label}</span>
-        <span className="text-zinc-700 font-mono font-bold dark:text-zinc-300">{value || "---"}</span>
+      <div className="flex-grow flex justify-between items-center text-[10px]">
+        <span className="text-zinc-400 font-bold tracking-tighter uppercase">{label}</span>
+        <span className="text-zinc-700 font-mono font-black dark:text-zinc-300 truncate max-w-[120px]">{value || "---"}</span>
       </div>
     </div>
   );
